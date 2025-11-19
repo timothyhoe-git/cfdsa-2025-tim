@@ -1,0 +1,48 @@
+---
+# A. Namespace: cadang-ns
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cadang-ns
+
+---
+# B. Deployment: cadang-deploy (3 replicas)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cadang-deploy
+  namespace: cadang-ns # Deploy into cadang-ns namespace
+  labels:
+    app: cadang-app
+spec:
+  replicas: 3 # Requirement: 3 replicas
+  selector:
+    matchLabels:
+      app: cadang-app
+  template:
+    metadata:
+      labels:
+        app: cadang-app
+    spec:
+      containers:
+      - name: cadang-container
+        image: newbie4000/workshop02:latest # Use the specified image
+        ports:
+        - containerPort: 80 # Assuming your application listens on port 80
+
+
+---
+# C. Service: cadang-svc (LoadBalancer)
+apiVersion: v1
+kind: Service
+metadata:
+  name: cadang-svc
+  namespace: cadang-ns # Expose resources in cadang-ns namespace
+spec:
+  type: LoadBalancer # Requirement: Expose with a LoadBalancer
+  selector:
+    app: cadang-app # Selects the pods created by cadang-deploy
+  ports:
+  - protocol: TCP
+    port: 80 # Service port: Expose on port 80
+    targetPort: 80 # Target port: Route traffic to the container's port 80

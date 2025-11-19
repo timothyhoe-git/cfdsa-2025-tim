@@ -1,0 +1,148 @@
+---
+# Deployment for the bgg-app application
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bggapp-deploy
+  namespace: bggns
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: bgg-app
+  template:
+    metadata:
+      labels:
+        app: bgg-app
+    spec:
+      containers:
+      - name: bgg-app
+        image: chukmunnlee/bgg-app:nov-2025
+        env:
+        - name: BGG_DB_USER
+          value: root
+        - name: MYSQL_ROOT_PASSWORD
+          value: ROOT
+        - name: BGG_DB_HOST
+          value: bggdb-service
+        - name: BGG_PORT
+          value: "3306"
+        ports:
+        - containerPort: 5000
+          name: http
+        resources:
+          requests:
+            cpu: 64m
+            memory: 96Mi
+          limits:
+            cpu: 64m
+            memory: 96Mi
+        # Readiness probe to check if app is ready
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 5000
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 2
+          failureThreshold: 3
+        # Liveness probe to restart unhealthy containers
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 5000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 2
+          failureThreshold: 3
+
+--- 
+apiVersion: v1 
+kind: Service 
+metadata: 
+  name: bggapp-svc 
+  namespace: bggns 
+spec: 
+  type: ClusterIP
+  selector:
+    app: bgg
+    name: bggapp-po
+  ports:
+  - name: bggapp-port 
+    port: 5000 
+    targetPort: bggapp-port
+
+
+---
+# LoadBalancer Service for Ingress (exposes the Ingress controller externally)
+apiVersion: v1
+kind: Service
+metadata:
+  name: bgg-ingress-lb
+  namespace: bggns
+spec:
+  type: LoadBalancer
+  selector:
+    app: bgg-app
+  ports:
+  - name: http
+    protocol: TCP
+    port: 80
+    targetPort: 5000
+
+--- 
+apiVersion: networking.k8s.io/v1 
+kind: Ingress 
+metadata: 
+  name: bggapp-ing 
+  namespace: bggns 
+spec: 
+  ingressClassName: nginx
+  rules:
+  - host: bgg-209.38.56.138.sslip.io
+    http:
+      paths:
+      - path: / 
+        pathType: Prefix 
+        backend: 
+          service: 
+            name: bggapp-svc 
+            port: 
+              name: bggapp-port
+
+
+
+---
+# HorizontalPodAutoscaler for memory-based scaling
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: bggapp-hpa
+  namespace: bggns
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: bggapp-deploy
+  minReplicas: 1
+  maxReplicas: 6
+  metrics:
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 80
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+      - type: Percent
+        value: 100
+        periodSeconds: 60
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+      - type: Percent
+        value: 100
+        periodSeconds: 30

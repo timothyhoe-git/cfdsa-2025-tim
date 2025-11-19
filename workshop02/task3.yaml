@@ -1,0 +1,42 @@
+# B. Deployment: cadang-deploy (Update strategy and image)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cadang-deploy
+  namespace: cadang-ns
+  labels:
+    app: cadang-app
+spec:
+  replicas: 3
+  # --- ADD THE STRATEGY HERE ---
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1 # Ensures at least 2 instances (3 - 1 = 2) are available
+  # -----------------------------
+  selector:
+    matchLabels:
+      app: cadang-app
+  template:
+    metadata:
+      labels:
+        app: cadang-app
+    spec:
+      containers:
+      - name: cadang-container
+        # --- UPDATE IMAGE ---
+        image: chukmunnlee/cfdsa-fortune:v1 
+        ports:
+        - containerPort: 3000 # App now listens on 3000
+# ...
+---
+# C. Service: cadang-svc (Update targetPort)
+apiVersion: v1
+kind: Service
+# ... metadata ...
+spec:
+  # ... type and selector ...
+  ports:
+  - protocol: TCP
+    port: 80 
+    targetPort: 3000 # Service now routes to container port 3000
